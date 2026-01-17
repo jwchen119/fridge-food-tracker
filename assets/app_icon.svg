@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 背景圓角矩形 -->
+  <rect x="0" y="0" width="512" height="512" rx="100" ry="100" fill="#E8F5E9"/>
+  
+  <!-- 冰箱主體 -->
+  <rect x="120" y="60" width="200" height="392" rx="20" ry="20" fill="#FFFFFF" stroke="#90CAF9" stroke-width="8"/>
+  
+  <!-- 冰箱門分隔線 -->
+  <line x1="120" y1="200" x2="320" y2="200" stroke="#90CAF9" stroke-width="4"/>
+  
+  <!-- 冰箱把手 - 上層 -->
+  <rect x="290" y="120" width="12" height="50" rx="6" ry="6" fill="#64B5F6"/>
+  
+  <!-- 冰箱把手 - 下層 -->
+  <rect x="290" y="260" width="12" height="80" rx="6" ry="6" fill="#64B5F6"/>
+  
+  <!-- 微開的門效果 - 陰影 -->
+  <path d="M320 60 L360 80 L360 432 L320 452 Z" fill="#B3E5FC" opacity="0.6"/>
+  
+  <!-- 從門縫露出的食物 -->
+  <!-- 紅蘋果 -->
+  <circle cx="370" cy="150" r="35" fill="#EF5350"/>
+  <ellipse cx="370" cy="120" rx="8" ry="12" fill="#8D6E63"/>
+  <path d="M375 115 Q390 100 385 120" stroke="#4CAF50" stroke-width="4" fill="none"/>
+  
+  <!-- 橘子 -->
+  <circle cx="390" cy="240" r="30" fill="#FF9800"/>
+  <circle cx="390" cy="215" r="6" fill="#4CAF50"/>
+  
+  <!-- 綠色蔬菜/青菜 -->
+  <ellipse cx="380" cy="340" rx="25" ry="40" fill="#66BB6A"/>
+  <ellipse cx="365" cy="330" rx="20" ry="35" fill="#81C784"/>
+  <ellipse cx="395" cy="335" rx="18" ry="32" fill="#A5D6A7"/>
+  
+  <!-- 牛奶盒 -->
+  <rect x="340" y="380" width="35" height="60" rx="3" ry="3" fill="#FFFFFF" stroke="#42A5F5" stroke-width="2"/>
+  <rect x="345" y="395" width="25" height="20" fill="#42A5F5"/>
+  
+  <!-- 冰箱內部食物（透過門縫可見） -->
+  <!-- 雞蛋 -->
+  <ellipse cx="180" cy="130" rx="15" ry="20" fill="#FFF8E1" stroke="#FFE082" stroke-width="2"/>
+  <ellipse cx="210" cy="135" rx="15" ry="20" fill="#FFF8E1" stroke="#FFE082" stroke-width="2"/>
+  <ellipse cx="240" cy="130" rx="15" ry="20" fill="#FFF8E1" stroke="#FFE082" stroke-width="2"/>
+</svg>
