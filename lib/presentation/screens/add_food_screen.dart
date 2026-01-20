@@ -236,7 +236,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                   maxHeight: 300,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.grey[200],
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Image.file(
@@ -248,7 +248,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
                       width: double.infinity,
                       height: 200,
                       decoration: BoxDecoration(
-                        color: Colors.grey[200],
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -354,8 +354,12 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
   /// 驗證表單是否有效
   bool _validateForm() {
-    // 食品名稱不可為空
-    if (_nameController.text.trim().isEmpty) {
+    // 如果有照片，名稱可以為空；如果沒有照片，名稱必填
+    final hasImage = _imagePath != null && _imagePath!.isNotEmpty;
+    final hasName = _nameController.text.trim().isNotEmpty;
+    
+    if (!hasImage && !hasName) {
+      // 沒有照片也沒有名稱，無效
       return false;
     }
     // 保存期限必須已選擇
@@ -383,7 +387,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
     if (!_validateForm()) {
       setState(() {
-        _errorMessage = '請填寫食品名稱並選擇保存期限';
+        _errorMessage = '請拍照或填寫食品名稱，並選擇保存期限';
         _currentError = null;
       });
       return;
@@ -396,9 +400,18 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     });
 
     try {
+      // 決定食品名稱：如果有輸入名稱就用輸入的，否則用預設名稱
+      String foodName = _nameController.text.trim();
+      if (foodName.isEmpty) {
+        // 使用分類名稱 + 時間戳作為預設名稱
+        final timestamp = DateTime.now();
+        final timeStr = '${timestamp.month}/${timestamp.day} ${timestamp.hour}:${timestamp.minute.toString().padLeft(2, '0')}';
+        foodName = '${_selectedCategory.displayName} ($timeStr)';
+      }
+      
       // 建立 FoodItem
       final foodItem = FoodItem(
-        name: _nameController.text.trim(),
+        name: foodName,
         imagePath: _imagePath,
         expiryDate: _selectedExpiryDate!,
         warningDays: _warningDays,
@@ -725,21 +738,36 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   ///
   /// Validates: Requirement 1.3
   Widget _buildFoodNameSection() {
+    final hasImage = _imagePath != null && _imagePath!.isNotEmpty;
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '食品名稱',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+        Row(
+          children: [
+            Text(
+              '食品名稱',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            if (hasImage) ...[
+              const SizedBox(width: 8),
+              Text(
+                '(選填)',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey,
+                    ),
               ),
+            ],
+          ],
         ),
         const SizedBox(height: 8),
         TextField(
           controller: _nameController,
           focusNode: _nameFocusNode,
           decoration: InputDecoration(
-            hintText: '請輸入食品名稱',
+            hintText: hasImage ? '可留空，將自動命名' : '請輸入食品名稱',
             border: const OutlineInputBorder(),
             prefixIcon: const Icon(Icons.fastfood),
             suffixIcon: _nameController.text.isNotEmpty

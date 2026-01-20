@@ -11,6 +11,7 @@ import '../../domain/services/image_processor.dart';
 import '../../data/services/image_processor_impl.dart';
 import '../providers/food_list_provider.dart';
 import '../widgets/error_display.dart';
+import '../widgets/image_preview_dialog.dart';
 import '../widgets/loading_overlay.dart';
 import 'add_food_screen.dart';
 import 'food_detail_screen.dart';
@@ -528,44 +529,55 @@ class _FoodListItem extends StatelessWidget {
             value: isSelected,
             onChanged: (_) => onTap?.call(),
           ),
-          _buildImageWidget(),
+          _buildImageWidget(context),
         ],
       );
     }
-    return _buildImageWidget();
+    return _buildImageWidget(context);
   }
 
   /// 建立圖片 Widget
-  Widget _buildImageWidget() {
+  /// 
+  /// 如果食品有照片，點擊可放大預覽
+  Widget _buildImageWidget(BuildContext context) {
     if (food.imagePath != null && food.imagePath!.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: Image.file(
-          File(food.imagePath!),
-          width: 56,
-          height: 56,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return _buildDefaultIcon();
-          },
+      return GestureDetector(
+        onTap: () {
+          // 點擊圖片放大預覽
+          ImagePreviewDialog.show(
+            context,
+            imagePath: food.imagePath!,
+          );
+        },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.file(
+            File(food.imagePath!),
+            width: 56,
+            height: 56,
+            fit: BoxFit.cover,
+            errorBuilder: (ctx, error, stackTrace) {
+              return _buildDefaultIcon(ctx);
+            },
+          ),
         ),
       );
     }
-    return _buildDefaultIcon();
+    return _buildDefaultIcon(context);
   }
 
   /// 建立預設圖示
-  Widget _buildDefaultIcon() {
+  Widget _buildDefaultIcon(BuildContext context) {
     return Container(
       width: 56,
       height: 56,
       decoration: BoxDecoration(
-        color: Colors.grey[200],
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Icon(
         Icons.fastfood,
-        color: Colors.grey[400],
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }

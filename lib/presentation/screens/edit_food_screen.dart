@@ -1,14 +1,21 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../core/error/app_error.dart';
+import '../../core/permissions/permission_handler.dart';
 import '../../domain/entities/food_category.dart';
 import '../../domain/entities/food_item.dart';
 import '../../domain/repositories/food_repository.dart';
+import '../../domain/services/input_handler.dart';
+import '../../domain/services/image_processor.dart';
+import '../../data/services/input_handler_impl.dart';
+import '../../data/services/image_processor_impl.dart';
 import '../widgets/error_display.dart';
 
 /// 編輯食品頁面
 ///
-/// 允許用戶修改食品名稱、保存期限、預警天數和分類。
+/// 允許用戶修改食品名稱、保存期限、預警天數、分類和照片。
 ///
 /// Validates: Requirements 4.3
 class EditFoodScreen extends StatefulWidget {
@@ -18,10 +25,18 @@ class EditFoodScreen extends StatefulWidget {
   /// 食品儲存庫，用於更新食品資料
   final FoodRepository foodRepository;
 
+  /// 輸入處理器，用於相機功能
+  final InputHandler? inputHandler;
+
+  /// 圖片處理器，用於壓縮圖片
+  final ImageProcessor? imageProcessor;
+
   const EditFoodScreen({
     super.key,
     required this.food,
     required this.foodRepository,
+    this.inputHandler,
+    this.imageProcessor,
   });
 
   @override
@@ -38,6 +53,9 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
   /// 是否正在儲存中
   bool _isSaving = false;
 
+  /// 是否正在拍照中
+  bool _isCapturing = false;
+
   /// 錯誤訊息
   String? _errorMessage;
 
@@ -53,6 +71,18 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
   /// 預警天數
   late int _warningDays;
 
+  /// 照片路徑（可能是原有的或新拍的）
+  String? _imagePath;
+
+  /// 實際使用的 InputHandler
+  late InputHandler _inputHandler;
+
+  /// 實際使用的 ImageProcessor
+  late ImageProcessor _imageProcessor;
+
+  /// 權限處理器
+  final AppPermissionHandler _permissionHandler = AppPermissionHandler();
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +92,15 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
     _selectedCategory = widget.food.category;
     _warningDays = widget.food.warningDays;
     _warningDaysController = TextEditingController(text: _warningDays.toString());
+    _imagePath = widget.food.imagePath;
+
+    // 初始化 ImageProcessor
+    _imageProcessor = widget.imageProcessor ?? ImageProcessorImpl();
+
+    // 初始化 InputHandler
+    _inputHandler = widget.inputHandler ?? InputHandlerImpl(
+      imageProcessor: _imageProcessor,
+    );
   }
 
   @override
@@ -102,6 +141,10 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
           children: [
             // 錯誤訊息顯示
             if (_errorMessage != null) _buildErrorMessage(),
+
+            // 照片區塊
+            _buildPhotoSection(),
+            const SizedBox(height: 24),
 
             // 食品名稱輸入區塊
             _buildFoodNameSection(),
@@ -162,6 +205,224 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
         ),
       ],
     );
+  }
+
+  /// 建立照片區塊
+  ///
+  /// 顯示現有照片或提供拍照按鈕
+  Widget _buildPhotoSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '食品照片',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+        ),
+        const SizedBox(height: 8),
+        if (_imagePath != null && _imagePath!.isNotEmpty)
+          _buildExistingPhoto()
+        else
+          _buildAddPhotoButton(),
+      ],
+    );
+  }
+
+  /// 建立現有照片顯示
+  Widget _buildExistingPhoto() {
+    return Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(
+              minHeight: 150,
+              maxHeight: 250,
+            ),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Image.file(
+              File(_imagePath!),
+              width: double.infinity,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return Container(
+                  width: double.infinity,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.broken_image, size: 48, color: Colors.grey[400]),
+                      const SizedBox(height: 8),
+                      Text(
+                        '無法載入照片',
+                        style: TextStyle(color: Colors.grey[600]),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        // 重新拍攝按鈕
+        Positioned(
+          top: 8,
+          right: 8,
+          child: Material(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              onTap: _isCapturing ? null : _handleCameraCapture,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: _isCapturing
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.camera_alt,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+              ),
+            ),
+          ),
+        ),
+        // 刪除照片按鈕
+        Positioned(
+          top: 8,
+          left: 8,
+          child: Material(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              onTap: () {
+                setState(() {
+                  _imagePath = null;
+                });
+              },
+              borderRadius: BorderRadius.circular(20),
+              child: const Padding(
+                padding: EdgeInsets.all(8),
+                child: Icon(
+                  Icons.close,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 建立新增照片按鈕
+  Widget _buildAddPhotoButton() {
+    return InkWell(
+      onTap: _isCapturing ? null : _handleCameraCapture,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        height: 120,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outline,
+            width: 1,
+            style: BorderStyle.solid,
+          ),
+        ),
+        child: _isCapturing
+            ? const Center(
+                child: CircularProgressIndicator(),
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.add_a_photo,
+                    size: 40,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '點擊拍照',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  /// 處理拍照
+  Future<void> _handleCameraCapture() async {
+    setState(() {
+      _isCapturing = true;
+      _errorMessage = null;
+      _currentError = null;
+    });
+
+    try {
+      // 先檢查並請求相機權限
+      final permissionResult = await _permissionHandler.requestPermission(
+        AppPermission.camera,
+        context: context,
+        showRationale: true,
+      );
+
+      if (!permissionResult.isGranted) {
+        final appError = AppError.fromType(AppErrorType.cameraPermissionDenied);
+        setState(() {
+          _errorMessage = appError.message;
+          _currentError = appError;
+          _isCapturing = false;
+        });
+        return;
+      }
+
+      final imagePath = await _inputHandler.captureImage();
+      if (imagePath != null) {
+        setState(() {
+          _imagePath = imagePath;
+        });
+      }
+    } on CameraException catch (e) {
+      final appError = e.toAppError();
+      setState(() {
+        _errorMessage = appError.message;
+        _currentError = appError;
+      });
+    } catch (e) {
+      final appError = AppError.fromType(AppErrorType.cameraCaptureFailed, originalError: e);
+      setState(() {
+        _errorMessage = appError.message;
+        _currentError = appError;
+      });
+    } finally {
+      setState(() {
+        _isCapturing = false;
+      });
+    }
   }
 
   /// 建立分類選擇區塊
@@ -499,6 +760,7 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
       // 使用 copyWith 建立更新後的 FoodItem
       final updatedFood = widget.food.copyWith(
         name: _nameController.text.trim(),
+        imagePath: _imagePath,
         expiryDate: _selectedExpiryDate,
         warningDays: _warningDays,
         category: _selectedCategory,

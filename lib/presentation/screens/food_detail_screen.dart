@@ -261,38 +261,38 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           minHeight: 200,
           maxHeight: 400,
         ),
-        color: Colors.grey[200],
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         child: Image.file(
           File(_currentFood.imagePath!),
           fit: BoxFit.contain, // 保持原始比例，不裁切
           errorBuilder: (context, error, stackTrace) {
-            return _buildPlaceholderImage(250);
+            return _buildPlaceholderImage(context, 250);
           },
         ),
       );
     }
-    return _buildPlaceholderImage(250);
+    return _buildPlaceholderImage(context, 250);
   }
 
   /// 建立佔位圖片
-  Widget _buildPlaceholderImage(double height) {
+  Widget _buildPlaceholderImage(BuildContext context, double height) {
     return Container(
       width: double.infinity,
       height: height,
-      color: Colors.grey[200],
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             Icons.fastfood,
             size: 80,
-            color: Colors.grey[400],
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const SizedBox(height: 8),
           Text(
             '無照片',
             style: TextStyle(
-              color: Colors.grey[500],
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 16,
             ),
           ),
