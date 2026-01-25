@@ -10,12 +10,14 @@ import 'package:path_provider/path_provider.dart';
 /// Validates: Requirements 6.3
 class DatabaseHelper {
   static const String _databaseName = 'fridge_food_tracker.db';
-  static const int _databaseVersion = 1;
+  static const int _databaseVersion = 2; // 升級版本以支援自訂分類
 
   // 資料表名稱
   static const String tableFoods = 'foods';
+  static const String tableCategories = 'categories';
+  static const String tableFoodNamePresets = 'food_name_presets';
 
-  // 欄位名稱
+  // foods 欄位名稱
   static const String columnId = 'id';
   static const String columnName = 'name';
   static const String columnImagePath = 'image_path';
@@ -23,6 +25,13 @@ class DatabaseHelper {
   static const String columnWarningDays = 'warning_days';
   static const String columnCategory = 'category';
   static const String columnCreatedAt = 'created_at';
+
+  // categories 欄位名稱
+  static const String columnSuggestedDays = 'suggested_days';
+  static const String columnIsSystem = 'is_system';
+
+  // food_name_presets 欄位名稱
+  static const String columnCategoryId = 'category_id';
 
   // 單例實例
   static DatabaseHelper? _instance;
@@ -71,6 +80,7 @@ class DatabaseHelper {
   /// - category: 食品分類
   /// - created_at: 建立時間（ISO 8601 格式）
   Future<void> _onCreate(Database db, int version) async {
+    // 建立食品資料表
     await db.execute('''
       CREATE TABLE $tableFoods (
         $columnId INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,13 +92,112 @@ class DatabaseHelper {
         $columnCreatedAt TEXT NOT NULL
       )
     ''');
+
+    // 建立分類資料表
+    await db.execute('''
+      CREATE TABLE $tableCategories (
+        $columnId INTEGER PRIMARY KEY AUTOINCREMENT,
+        $columnName TEXT NOT NULL UNIQUE,
+        $columnSuggestedDays INTEGER NOT NULL DEFAULT 7,
+        $columnCreatedAt TEXT NOT NULL,
+        $columnIsSystem INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    // 建立食品名稱預設詞條資料表
+    await db.execute('''
+      CREATE TABLE $tableFoodNamePresets (
+        $columnId INTEGER PRIMARY KEY AUTOINCREMENT,
+        $columnCategoryId INTEGER NOT NULL,
+        $columnName TEXT NOT NULL,
+        $columnCreatedAt TEXT NOT NULL,
+        FOREIGN KEY ($columnCategoryId) REFERENCES $tableCategories($columnId) ON DELETE CASCADE
+      )
+    ''');
+
+    // 插入系統預設分類
+    await _insertDefaultCategories(db);
+  }
+
+  /// 插入系統預設分類
+  Future<void> _insertDefaultCategories(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    final defaultCategories = [
+      {'name': '肉類', 'suggested_days': 3, 'is_system': 1},
+      {'name': '蔬果', 'suggested_days': 7, 'is_system': 1},
+      {'name': '乳製品', 'suggested_days': 7, 'is_system': 1},
+      {'name': '冷凍食品', 'suggested_days': 30, 'is_system': 1},
+      {'name': '調味料', 'suggested_days': 90, 'is_system': 1},
+      {'name': '其他', 'suggested_days': 7, 'is_system': 1},
+    ];
+
+    for (final category in defaultCategories) {
+      await db.insert(tableCategories, {
+        ...category,
+        'created_at': now,
+      });
+    }
+
+    // 插入預設詞條
+    final defaultPresets = {
+      '肉類': ['牛肉', '豬肉', '雞肉', '羊肉', '魚肉', '蝦', '絞肉'],
+      '蔬果': ['蘋果', '香蕉', '番茄', '高麗菜', '紅蘿蔔', '洋蔥', '青椒'],
+      '乳製品': ['牛奶', '優格', '起司', '奶油', '鮮奶油'],
+      '冷凍食品': ['水餃', '冰淇淋', '冷凍蔬菜', '冷凍肉品'],
+      '調味料': ['醬油', '鹽', '糖', '醋', '味精', '胡椒'],
+    };
+
+    // 取得分類 ID
+    final categories = await db.query(tableCategories);
+    final categoryIdMap = <String, int>{};
+    for (final cat in categories) {
+      categoryIdMap[cat['name'] as String] = cat['id'] as int;
+    }
+
+    // 插入預設詞條
+    for (final entry in defaultPresets.entries) {
+      final categoryId = categoryIdMap[entry.key];
+      if (categoryId != null) {
+        for (final presetName in entry.value) {
+          await db.insert(tableFoodNamePresets, {
+            'category_id': categoryId,
+            'name': presetName,
+            'created_at': now,
+          });
+        }
+      }
+    }
   }
 
   /// 資料庫升級處理
   /// 
-  /// 當資料庫版本升級時執行。目前版本為 1，無需升級邏輯。
+  /// 當資料庫版本升級時執行。
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    // 未來版本升級時在此處理資料遷移
+    if (oldVersion < 2) {
+      // 從版本 1 升級到版本 2：新增分類和詞條資料表
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS $tableCategories (
+          $columnId INTEGER PRIMARY KEY AUTOINCREMENT,
+          $columnName TEXT NOT NULL UNIQUE,
+          $columnSuggestedDays INTEGER NOT NULL DEFAULT 7,
+          $columnCreatedAt TEXT NOT NULL,
+          $columnIsSystem INTEGER NOT NULL DEFAULT 0
+        )
+      ''');
+
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS $tableFoodNamePresets (
+          $columnId INTEGER PRIMARY KEY AUTOINCREMENT,
+          $columnCategoryId INTEGER NOT NULL,
+          $columnName TEXT NOT NULL,
+          $columnCreatedAt TEXT NOT NULL,
+          FOREIGN KEY ($columnCategoryId) REFERENCES $tableCategories($columnId) ON DELETE CASCADE
+        )
+      ''');
+
+      // 插入系統預設分類
+      await _insertDefaultCategories(db);
+    }
   }
 
   /// 關閉資料庫連接

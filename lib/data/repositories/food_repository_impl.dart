@@ -170,16 +170,26 @@ class FoodRepositoryImpl implements FoodRepository {
 
   /// 將資料庫 Map 轉換為 FoodItem
   FoodItem _mapToFoodItem(Map<String, dynamic> map) {
+    // 從資料庫讀取分類名稱，嘗試轉換為 displayName
+    final categoryValue = map[DatabaseHelper.columnCategory] as String;
+    String categoryName;
+    
+    // 檢查是否為舊格式（enum name）
+    final matchedCategory = FoodCategory.values.where((c) => c.name == categoryValue);
+    if (matchedCategory.isNotEmpty) {
+      categoryName = matchedCategory.first.displayName;
+    } else {
+      // 新格式，直接使用分類名稱
+      categoryName = categoryValue;
+    }
+    
     return FoodItem(
       id: map[DatabaseHelper.columnId] as int,
       name: map[DatabaseHelper.columnName] as String,
       imagePath: map[DatabaseHelper.columnImagePath] as String?,
       expiryDate: DateTime.parse(map[DatabaseHelper.columnExpiryDate] as String),
       warningDays: map[DatabaseHelper.columnWarningDays] as int,
-      category: FoodCategory.values.firstWhere(
-        (c) => c.name == map[DatabaseHelper.columnCategory],
-        orElse: () => FoodCategory.other,
-      ),
+      categoryName: categoryName,
       createdAt: DateTime.parse(map[DatabaseHelper.columnCreatedAt] as String),
     );
   }
@@ -192,7 +202,7 @@ class FoodRepositoryImpl implements FoodRepository {
       DatabaseHelper.columnImagePath: food.imagePath,
       DatabaseHelper.columnExpiryDate: food.expiryDate.toIso8601String(),
       DatabaseHelper.columnWarningDays: food.warningDays,
-      DatabaseHelper.columnCategory: food.category.name,
+      DatabaseHelper.columnCategory: food.categoryName,
       DatabaseHelper.columnCreatedAt: food.createdAt.toIso8601String(),
     };
   }

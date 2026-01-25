@@ -5,13 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../core/error/app_error.dart';
 import '../../core/permissions/permission_handler.dart';
-import '../../domain/entities/food_category.dart';
+import '../../domain/entities/custom_category.dart';
 import '../../domain/entities/food_item.dart';
 import '../../domain/services/input_handler.dart';
 import '../../domain/services/image_processor.dart';
 import '../../domain/repositories/food_repository.dart';
 import '../../data/services/input_handler_impl.dart';
 import '../../data/services/image_processor_impl.dart';
+import '../providers/category_provider.dart';
 import '../providers/settings_provider.dart';
 import '../widgets/error_display.dart';
 
@@ -82,8 +83,8 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   /// 選擇的保存期限日期
   DateTime? _selectedExpiryDate;
 
-  /// 選擇的食品分類
-  FoodCategory _selectedCategory = FoodCategory.other;
+  /// 選擇的食品分類（使用自訂分類）
+  CustomCategory? _selectedCategory;
 
   /// 預警天數（會從設定讀取預設值）
   int _warningDays = 3;
@@ -106,8 +107,6 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   @override
   void initState() {
     super.initState();
-    // 根據預設分類設定建議保存期限
-    _updateExpiryDateFromCategory(_selectedCategory);
     
     // 初始化 ImageProcessor
     _imageProcessor = widget.imageProcessor ?? ImageProcessorImpl();
@@ -120,6 +119,29 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
     
     // 設定 FoodRepository
     _foodRepository = widget.foodRepository;
+
+    // 載入分類資料
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCategories();
+    });
+  }
+
+  /// 載入分類資料
+  Future<void> _loadCategories() async {
+    final categoryProvider = context.read<CategoryProvider>();
+    await categoryProvider.loadAll();
+    
+    // 設定預設分類（其他）
+    if (categoryProvider.categories.isNotEmpty && mounted) {
+      final defaultCategory = categoryProvider.categories.firstWhere(
+        (c) => c.name == '其他',
+        orElse: () => categoryProvider.categories.first,
+      );
+      setState(() {
+        _selectedCategory = defaultCategory;
+      });
+      _updateExpiryDateFromCategory(defaultCategory);
+    }
   }
 
   @override
@@ -196,7 +218,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   /// 當用戶選擇分類時，自動填入該分類的建議保存天數
   ///
   /// Validates: Requirements 7.3, 7.4
-  void _updateExpiryDateFromCategory(FoodCategory category) {
+  void _updateExpiryDateFromCategory(CustomCategory category) {
     final suggestedDays = category.suggestedDays;
     final today = DateTime.now();
     final suggestedDate = DateTime(
@@ -406,16 +428,17 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
         // 使用分類名稱 + 時間戳作為預設名稱
         final timestamp = DateTime.now();
         final timeStr = '${timestamp.month}/${timestamp.day} ${timestamp.hour}:${timestamp.minute.toString().padLeft(2, '0')}';
-        foodName = '${_selectedCategory.displayName} ($timeStr)';
+        final categoryName = _selectedCategory?.name ?? '其他';
+        foodName = '$categoryName ($timeStr)';
       }
       
-      // 建立 FoodItem
+      // 建立 FoodItem（使用分類名稱作為 category 字串）
       final foodItem = FoodItem(
         name: foodName,
         imagePath: _imagePath,
         expiryDate: _selectedExpiryDate!,
         warningDays: _warningDays,
-        category: _selectedCategory,
+        categoryName: _selectedCategory?.name ?? '其他',
         createdAt: DateTime.now(),
       );
 
@@ -443,46 +466,109 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
 
   /// 建立分類選擇區塊
   ///
-  /// 提供下拉選單讓用戶選擇食品分類
+  /// 提供下拉選單讓用戶選擇食品分類，並顯示快速選擇詞條
   ///
   /// Validates: Requirement 7.1
   Widget _buildCategorySection() {
+    return Consumer<CategoryProvider>(
+      builder: (context, categoryProvider, child) {
+        final categories = categoryProvider.categories;
+        
+        if (categories.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '食品分類',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            DropdownMenu<CustomCategory>(
+              initialSelection: _selectedCategory,
+              expandedInsets: EdgeInsets.zero,
+              leadingIcon: const Icon(Icons.category),
+              dropdownMenuEntries: categories.map((category) {
+                return DropdownMenuEntry<CustomCategory>(
+                  value: category,
+                  label: category.name,
+                );
+              }).toList(),
+              onSelected: (CustomCategory? newCategory) {
+                if (newCategory != null) {
+                  setState(() {
+                    _selectedCategory = newCategory;
+                  });
+                  // 根據分類自動填入建議保存期限
+                  _updateExpiryDateFromCategory(newCategory);
+                }
+              },
+            ),
+            if (_selectedCategory != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '建議保存天數：${_selectedCategory!.suggestedDays} 天',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey.shade600,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              // 快速選擇詞條
+              _buildQuickPresetSection(categoryProvider),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  /// 建立快速選擇詞條區塊
+  Widget _buildQuickPresetSection(CategoryProvider categoryProvider) {
+    if (_selectedCategory?.id == null) return const SizedBox.shrink();
+    
+    final presets = categoryProvider.getPresetsForCategory(_selectedCategory!.id!);
+    
+    if (presets.isEmpty) {
+      return Text(
+        '此分類尚無快速選擇詞條',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Colors.grey,
+              fontStyle: FontStyle.italic,
+            ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '食品分類',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-        ),
-        const SizedBox(height: 8),
-        DropdownMenu<FoodCategory>(
-          initialSelection: _selectedCategory,
-          expandedInsets: EdgeInsets.zero,
-          leadingIcon: const Icon(Icons.category),
-          dropdownMenuEntries: FoodCategory.values.map((category) {
-            return DropdownMenuEntry<FoodCategory>(
-              value: category,
-              label: category.displayName,
-            );
-          }).toList(),
-          onSelected: (FoodCategory? newCategory) {
-            if (newCategory != null) {
-              setState(() {
-                _selectedCategory = newCategory;
-              });
-              // 根據分類自動填入建議保存期限
-              _updateExpiryDateFromCategory(newCategory);
-            }
-          },
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '建議保存天數：${_selectedCategory.suggestedDays} 天',
+          '快速選擇',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Colors.grey.shade600,
               ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: presets.map((preset) {
+            final isSelected = _nameController.text == preset.name;
+            return ActionChip(
+              label: Text(preset.name),
+              backgroundColor: isSelected
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : null,
+              onPressed: () {
+                setState(() {
+                  _nameController.text = preset.name;
+                });
+              },
+            );
+          }).toList(),
         ),
       ],
     );
@@ -967,7 +1053,7 @@ class _AddFoodScreenState extends State<AddFoodScreen> {
   DateTime? get expiryDate => _selectedExpiryDate;
 
   /// 取得選擇的食品分類
-  FoodCategory get category => _selectedCategory;
+  CustomCategory? get category => _selectedCategory;
 
   /// 取得預警天數
   int get warningDays => _warningDays;

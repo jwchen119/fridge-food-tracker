@@ -358,7 +358,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
               context,
               icon: Icons.category,
               label: '分類',
-              value: _currentFood.category.displayName,
+              value: _currentFood.categoryName,
             ),
             const Divider(height: 24),
             // 保存期限

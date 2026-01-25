@@ -7,6 +7,7 @@ import '../../domain/repositories/food_repository.dart';
 import '../../domain/services/notification_service.dart';
 import '../providers/food_list_provider.dart';
 import '../providers/settings_provider.dart';
+import 'category_management_screen.dart';
 
 /// 設定頁面
 class SettingsScreen extends StatelessWidget {
@@ -23,6 +24,9 @@ class SettingsScreen extends StatelessWidget {
           _buildSectionHeader('通知設定'),
           _buildNotificationEnabledTile(context),
           _buildNotificationTimeTile(context),
+          const Divider(),
+          _buildSectionHeader('分類與詞條'),
+          _buildCategoryManagementTile(context),
           const Divider(),
           _buildSectionHeader('預設值設定'),
           _buildDefaultWarningDaysTile(context),
@@ -54,6 +58,24 @@ class SettingsScreen extends StatelessWidget {
           color: Colors.blue,
         ),
       ),
+    );
+  }
+
+  /// 建立分類管理入口
+  Widget _buildCategoryManagementTile(BuildContext context) {
+    return ListTile(
+      title: const Text('管理分類與詞條'),
+      subtitle: const Text('新增自訂分類、管理快速輸入詞條'),
+      leading: const Icon(Icons.category),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const CategoryManagementScreen(),
+          ),
+        );
+      },
     );
   }
 
@@ -484,7 +506,7 @@ class SettingsScreen extends StatelessWidget {
   Widget _buildVersionTile() {
     return const ListTile(
       title: Text('版本'),
-      subtitle: Text('1.0.0'),
+      subtitle: Text('1.2.0'),
       leading: Icon(Icons.info_outline),
     );
   }

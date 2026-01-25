@@ -27,22 +27,54 @@ class FoodItem {
   /// 預警天數（預設為 3 天）
   final int warningDays;
 
-  /// 食品分類
-  final FoodCategory category;
+  /// 食品分類名稱（字串形式，支援自訂分類）
+  final String categoryName;
 
   /// 建立時間
   final DateTime createdAt;
 
-  /// 建構子
+  /// 建構子（使用分類名稱）
   const FoodItem({
     this.id,
     required this.name,
     this.imagePath,
     required this.expiryDate,
     this.warningDays = 3,
-    required this.category,
+    required this.categoryName,
     required this.createdAt,
   });
+
+  /// 向後兼容的建構子（使用 FoodCategory enum）
+  factory FoodItem.fromCategory({
+    int? id,
+    required String name,
+    String? imagePath,
+    required DateTime expiryDate,
+    int warningDays = 3,
+    required FoodCategory category,
+    required DateTime createdAt,
+  }) {
+    return FoodItem(
+      id: id,
+      name: name,
+      imagePath: imagePath,
+      expiryDate: expiryDate,
+      warningDays: warningDays,
+      categoryName: category.displayName,
+      createdAt: createdAt,
+    );
+  }
+
+  /// 取得對應的 FoodCategory（向後兼容）
+  /// 如果分類名稱不在預設列表中，返回 other
+  FoodCategory get category {
+    for (final cat in FoodCategory.values) {
+      if (cat.displayName == categoryName) {
+        return cat;
+      }
+    }
+    return FoodCategory.other;
+  }
 
   /// 計算食品狀態
   /// 
@@ -78,6 +110,7 @@ class FoodItem {
     String? imagePath,
     DateTime? expiryDate,
     int? warningDays,
+    String? categoryName,
     FoodCategory? category,
     DateTime? createdAt,
   }) {
@@ -87,7 +120,7 @@ class FoodItem {
       imagePath: imagePath ?? this.imagePath,
       expiryDate: expiryDate ?? this.expiryDate,
       warningDays: warningDays ?? this.warningDays,
-      category: category ?? this.category,
+      categoryName: categoryName ?? (category?.displayName ?? this.categoryName),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -101,7 +134,7 @@ class FoodItem {
         other.imagePath == imagePath &&
         other.expiryDate == expiryDate &&
         other.warningDays == warningDays &&
-        other.category == category &&
+        other.categoryName == categoryName &&
         other.createdAt == createdAt;
   }
 
@@ -113,7 +146,7 @@ class FoodItem {
       imagePath,
       expiryDate,
       warningDays,
-      category,
+      categoryName,
       createdAt,
     );
   }
@@ -122,6 +155,6 @@ class FoodItem {
   String toString() {
     return 'FoodItem(id: $id, name: $name, imagePath: $imagePath, '
         'expiryDate: $expiryDate, warningDays: $warningDays, '
-        'category: $category, createdAt: $createdAt, status: $status)';
+        'categoryName: $categoryName, createdAt: $createdAt, status: $status)';
   }
 }

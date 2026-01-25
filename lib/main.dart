@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/permissions/permission_service.dart';
+import 'data/repositories/category_repository_impl.dart';
 import 'data/repositories/food_repository_impl.dart';
 import 'data/services/image_processor_impl.dart';
 import 'data/services/notification_handler.dart';
 import 'data/services/notification_service_impl.dart';
 import 'data/services/settings_service.dart';
+import 'domain/repositories/category_repository.dart';
 import 'domain/repositories/food_repository.dart';
 import 'domain/services/image_processor.dart';
 import 'domain/services/notification_service.dart';
+import 'presentation/providers/category_provider.dart';
 import 'presentation/providers/food_list_provider.dart';
 import 'presentation/providers/settings_provider.dart';
 import 'presentation/screens/food_list_screen.dart';
@@ -27,6 +30,7 @@ void main() async {
   
   // Create shared instances
   final foodRepository = FoodRepositoryImpl();
+  final categoryRepository = CategoryRepositoryImpl();
   final imageProcessor = ImageProcessorImpl();
   final permissionService = PermissionService();
   
@@ -79,6 +83,7 @@ void main() async {
   
   runApp(MyApp(
     foodRepository: foodRepository,
+    categoryRepository: categoryRepository,
     imageProcessor: imageProcessor,
     notificationService: notificationService,
     notificationHandler: notificationHandler,
@@ -94,6 +99,9 @@ void main() async {
 class MyApp extends StatefulWidget {
   /// The food repository instance.
   final FoodRepository foodRepository;
+  
+  /// The category repository instance.
+  final CategoryRepository categoryRepository;
   
   /// The image processor instance.
   final ImageProcessor imageProcessor;
@@ -116,6 +124,7 @@ class MyApp extends StatefulWidget {
   const MyApp({
     super.key,
     required this.foodRepository,
+    required this.categoryRepository,
     required this.imageProcessor,
     required this.notificationService,
     required this.notificationHandler,
@@ -161,6 +170,8 @@ class _MyAppState extends State<MyApp> {
       providers: [
         // Provide FoodRepository for the entire app
         Provider<FoodRepository>.value(value: widget.foodRepository),
+        // Provide CategoryRepository for the entire app
+        Provider<CategoryRepository>.value(value: widget.categoryRepository),
         // Provide ImageProcessor for the entire app
         Provider<ImageProcessor>.value(value: widget.imageProcessor),
         // Provide NotificationService for the entire app
@@ -176,6 +187,10 @@ class _MyAppState extends State<MyApp> {
         // Provide SettingsProvider for settings state management
         ChangeNotifierProvider<SettingsProvider>(
           create: (_) => SettingsProvider(settingsService: widget.settingsService),
+        ),
+        // Provide CategoryProvider for category management
+        ChangeNotifierProvider<CategoryProvider>(
+          create: (_) => CategoryProvider(repository: widget.categoryRepository),
         ),
       ],
       child: Consumer<SettingsProvider>(

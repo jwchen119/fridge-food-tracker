@@ -1,16 +1,18 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/error/app_error.dart';
 import '../../core/permissions/permission_handler.dart';
-import '../../domain/entities/food_category.dart';
+import '../../domain/entities/custom_category.dart';
 import '../../domain/entities/food_item.dart';
 import '../../domain/repositories/food_repository.dart';
 import '../../domain/services/input_handler.dart';
 import '../../domain/services/image_processor.dart';
 import '../../data/services/input_handler_impl.dart';
 import '../../data/services/image_processor_impl.dart';
+import '../providers/category_provider.dart';
 import '../widgets/error_display.dart';
 
 /// 編輯食品頁面
@@ -65,8 +67,8 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
   /// 選擇的保存期限日期
   late DateTime _selectedExpiryDate;
 
-  /// 選擇的食品分類
-  late FoodCategory _selectedCategory;
+  /// 選擇的食品分類（使用自訂分類）
+  CustomCategory? _selectedCategory;
 
   /// 預警天數
   late int _warningDays;
@@ -89,7 +91,6 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
     // 初始化控制器和狀態，使用原有食品資料
     _nameController = TextEditingController(text: widget.food.name);
     _selectedExpiryDate = widget.food.expiryDate;
-    _selectedCategory = widget.food.category;
     _warningDays = widget.food.warningDays;
     _warningDaysController = TextEditingController(text: _warningDays.toString());
     _imagePath = widget.food.imagePath;
@@ -101,6 +102,31 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
     _inputHandler = widget.inputHandler ?? InputHandlerImpl(
       imageProcessor: _imageProcessor,
     );
+
+    // 載入分類資料
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCategories();
+    });
+  }
+
+  /// 載入分類資料並設定當前分類
+  Future<void> _loadCategories() async {
+    final categoryProvider = context.read<CategoryProvider>();
+    await categoryProvider.loadAll();
+    
+    // 找到對應的分類
+    if (categoryProvider.categories.isNotEmpty && mounted) {
+      final matchedCategory = categoryProvider.categories.firstWhere(
+        (c) => c.name == widget.food.categoryName,
+        orElse: () => categoryProvider.categories.firstWhere(
+          (c) => c.name == '其他',
+          orElse: () => categoryProvider.categories.first,
+        ),
+      );
+      setState(() {
+        _selectedCategory = matchedCategory;
+      });
+    }
   }
 
   @override
@@ -429,35 +455,45 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
   ///
   /// 允許用戶變更食品分類
   Widget _buildCategorySection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '食品分類',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-        ),
-        const SizedBox(height: 8),
-        DropdownMenu<FoodCategory>(
-          initialSelection: _selectedCategory,
-          expandedInsets: EdgeInsets.zero,
-          leadingIcon: const Icon(Icons.category),
-          dropdownMenuEntries: FoodCategory.values.map((category) {
-            return DropdownMenuEntry<FoodCategory>(
-              value: category,
-              label: category.displayName,
-            );
-          }).toList(),
-          onSelected: (FoodCategory? newCategory) {
-            if (newCategory != null) {
-              setState(() {
-                _selectedCategory = newCategory;
-              });
-            }
-          },
-        ),
-      ],
+    return Consumer<CategoryProvider>(
+      builder: (context, categoryProvider, child) {
+        final categories = categoryProvider.categories;
+        
+        if (categories.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '食品分類',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            DropdownMenu<CustomCategory>(
+              initialSelection: _selectedCategory,
+              expandedInsets: EdgeInsets.zero,
+              leadingIcon: const Icon(Icons.category),
+              dropdownMenuEntries: categories.map((category) {
+                return DropdownMenuEntry<CustomCategory>(
+                  value: category,
+                  label: category.name,
+                );
+              }).toList(),
+              onSelected: (CustomCategory? newCategory) {
+                if (newCategory != null) {
+                  setState(() {
+                    _selectedCategory = newCategory;
+                  });
+                }
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -763,7 +799,7 @@ class _EditFoodScreenState extends State<EditFoodScreen> {
         imagePath: _imagePath,
         expiryDate: _selectedExpiryDate,
         warningDays: _warningDays,
-        category: _selectedCategory,
+        categoryName: _selectedCategory?.name ?? widget.food.categoryName,
       );
 
       // 更新到資料庫

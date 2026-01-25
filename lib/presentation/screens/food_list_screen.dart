@@ -325,6 +325,10 @@ class _FoodListScreenState extends State<FoodListScreen> {
       onRefresh: () => provider.refresh(),
       child: ListView.builder(
         itemCount: foods.length,
+        // 性能優化：不自動保持子項目狀態，減少記憶體使用
+        addAutomaticKeepAlives: false,
+        // 性能優化：添加重繪邊界，避免不必要的重繪
+        addRepaintBoundaries: true,
         itemBuilder: (context, index) {
           return _FoodListItem(
             food: foods[index],
@@ -507,7 +511,7 @@ class _FoodListItem extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w500),
         ),
         subtitle: Text(
-          '${food.category.displayName} · ${_formatExpiryInfo()}',
+          '${food.categoryName} · ${_formatExpiryInfo()}',
           style: TextStyle(color: _getStatusColor()),
         ),
         trailing: _buildTrailingWidget(),
@@ -539,8 +543,13 @@ class _FoodListItem extends StatelessWidget {
   /// 建立圖片 Widget
   /// 
   /// 如果食品有照片，點擊可放大預覽
+  /// 使用 cacheWidth/cacheHeight 優化記憶體使用，避免載入完整尺寸圖片
   Widget _buildImageWidget(BuildContext context) {
     if (food.imagePath != null && food.imagePath!.isNotEmpty) {
+      // 取得設備像素比，計算實際需要的像素尺寸
+      final devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
+      final cacheSize = (56 * devicePixelRatio).round();
+      
       return GestureDetector(
         onTap: () {
           // 點擊圖片放大預覽
@@ -556,6 +565,11 @@ class _FoodListItem extends StatelessWidget {
             width: 56,
             height: 56,
             fit: BoxFit.cover,
+            // 限制解碼尺寸，大幅減少記憶體使用
+            cacheWidth: cacheSize,
+            cacheHeight: cacheSize,
+            // 使用 gaplessPlayback 避免圖片切換時閃爍
+            gaplessPlayback: true,
             errorBuilder: (ctx, error, stackTrace) {
               return _buildDefaultIcon(ctx);
             },
