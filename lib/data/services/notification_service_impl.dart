@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
 
@@ -17,6 +18,32 @@ import '../repositories/food_repository_impl.dart';
 /// 偵錯用：輸出通知排程相關訊息（正式版可設為空函數）
 void _debugLog(String message) {
   // debugPrint('[NotificationService] $message');
+}
+
+/// 根據系統時區偏移量取得對應的 IANA 時區名稱
+String _getSystemTimeZone() {
+  final offset = DateTime.now().timeZoneOffset;
+  final hours = offset.inHours;
+
+  // 常見時區對應表
+  switch (hours) {
+    case 8:
+      return 'Asia/Taipei'; // 台灣、中國、香港、新加坡
+    case 9:
+      return 'Asia/Tokyo'; // 日本、韓國
+    case 7:
+      return 'Asia/Bangkok'; // 泰國、越南
+    case -5:
+      return 'America/New_York'; // 美東
+    case -8:
+      return 'America/Los_Angeles'; // 美西
+    case 0:
+      return 'Europe/London'; // 英國
+    case 1:
+      return 'Europe/Paris'; // 西歐
+    default:
+      return 'Asia/Taipei'; // 預設使用台灣時區
+  }
 }
 
 /// Alarm ID for daily expiry check
@@ -56,9 +83,9 @@ const int kExpiredSummaryId = 999999;
 const int kScheduledCheckId = 999997;
 
 // ===== 通知時間設定 =====
-// 修改這兩個數字來調整每日通知檢查時間
+// 修改這兩個數字來調整每日通知檢查時間（預設值）
 const int kNotificationHour = 9;    // 小時 (0-23)
-const int kNotificationMinute = 10;  // 分鐘 (0-59)
+const int kNotificationMinute = 0;  // 分鐘 (0-59) - 與 SettingsService 預設值一致
 // ===== 通知時間設定結束 =====
 
 // ===== 測試模式 =====
@@ -110,11 +137,18 @@ class NotificationServiceImpl implements NotificationService {
     _debugLog('系統時區名稱: $timeZoneName');
     _debugLog('系統時區偏移: ${DateTime.now().timeZoneOffset}');
     
+    // 動態取得系統時區
     try {
-      tz.setLocalLocation(tz.getLocation('Asia/Taipei'));
-      _debugLog('已設定時區為: Asia/Taipei');
+      final locationName = _getSystemTimeZone();
+      tz.setLocalLocation(tz.getLocation(locationName));
+      _debugLog('已設定時區為: $locationName');
     } catch (e) {
-      _debugLog('設定時區失敗: $e，使用 UTC');
+      _debugLog('設定時區失敗: $e，嘗試使用 Asia/Taipei');
+      try {
+        tz.setLocalLocation(tz.getLocation('Asia/Taipei'));
+      } catch (_) {
+        _debugLog('Asia/Taipei 也失敗，使用 UTC');
+      }
     }
     
     // Initialize Android Alarm Manager
@@ -206,63 +240,6 @@ class NotificationServiceImpl implements NotificationService {
   }
 
   @override
-  Future<void> scheduleExpiryCheck() async {
-    _debugLog('===== 開始排程每日通知檢查 =====');
-    _debugLog('測試模式: $kTestMode');
-    _debugLog('設定時間: $kNotificationHour:${kNotificationMinute.toString().padLeft(2, '0')}');
-    
-    // 取消現有的 Alarm
-    await AndroidAlarmManager.cancel(kAlarmId);
-    _debugLog('已取消現有排程');
-
-    // 計算下一個通知時間
-    final now = DateTime.now();
-    _debugLog('目前時間: $now');
-    
-    DateTime scheduledTime;
-    
-    if (kTestMode) {
-      // 測試模式：30 秒後觸發
-      scheduledTime = now.add(const Duration(seconds: 30));
-      _debugLog('測試模式：排程 30 秒後 ($scheduledTime)');
-    } else {
-      scheduledTime = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        kNotificationHour,
-        kNotificationMinute,
-      );
-      
-      // 如果目標時間已過，排程到明天
-      if (now.isAfter(scheduledTime)) {
-        scheduledTime = scheduledTime.add(const Duration(days: 1));
-      }
-      _debugLog('排程時間: $scheduledTime');
-    }
-    
-    // 使用 AndroidAlarmManager 排程背景任務
-    final success = await AndroidAlarmManager.oneShotAt(
-      scheduledTime,
-      kAlarmId,
-      alarmCallback,
-      exact: true,
-      wakeup: true,
-      rescheduleOnReboot: true,
-      allowWhileIdle: true,
-    );
-    
-    if (success) {
-      _debugLog('✅ AndroidAlarmManager 排程成功！');
-      _debugLog('預計觸發時間: $scheduledTime');
-    } else {
-      _debugLog('❌ AndroidAlarmManager 排程失敗');
-    }
-    
-    _debugLog('===== 排程完成 =====');
-  }
-
-  @override
   Future<void> scheduleExpiryCheckWithSettings(int hour, int minute, bool enabled) async {
     _debugLog('===== 使用設定排程通知 =====');
     _debugLog('啟用: $enabled, 時間: $hour:${minute.toString().padLeft(2, '0')}');
@@ -304,37 +281,7 @@ class NotificationServiceImpl implements NotificationService {
     
     _debugLog(success ? '✅ 排程成功: $scheduledTime' : '❌ 排程失敗');
   }
-  
-  /// 立即執行過期檢查（不影響排程）
-  Future<void> _performImmediateCheck() async {
-    _debugLog('執行立即檢查...');
-    
-    // Get all food items from the database
-    final databaseHelper = DatabaseHelper();
-    final repository = FoodRepositoryImpl(databaseHelper: databaseHelper);
-    final foods = await repository.getAllFoods();
-    
-    int warningCount = 0;
-    int expiredCount = 0;
-    
-    // Check each food item and send appropriate notifications
-    for (final food in foods) {
-      if (food.id == null) continue;
-      
-      final status = food.status;
-      
-      if (status == FoodStatus.expired) {
-        await showExpiredNotification(food);
-        expiredCount++;
-      } else if (status == FoodStatus.warning) {
-        await showWarningNotification(food);
-        warningCount++;
-      }
-    }
-    
-    _debugLog('立即檢查完成: $warningCount 個警告, $expiredCount 個過期');
-  }
-  
+
   /// 立即執行過期檢查並發送通知
   /// 可供外部調用進行手動測試
   Future<void> performExpiryCheckNow() async {
@@ -369,21 +316,35 @@ class NotificationServiceImpl implements NotificationService {
     await _scheduleNextDayCheck();
   }
   
-  /// 排程明天的檢查
+  /// 排程明天的檢查（讀取用戶設定的時間）
   Future<void> _scheduleNextDayCheck() async {
     _debugLog('排程下一次檢查...');
-    
+
+    // 從 SharedPreferences 讀取用戶設定
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = prefs.getBool('notification_enabled') ?? true;
+
+    // 如果通知被停用，不排程
+    if (!enabled) {
+      _debugLog('通知已停用，不排程下次檢查');
+      return;
+    }
+
+    // 讀取用戶自訂的通知時間
+    final hour = prefs.getInt('notification_hour') ?? kNotificationHour;
+    final minute = prefs.getInt('notification_minute') ?? kNotificationMinute;
+
     final now = DateTime.now();
     final tomorrow = DateTime(
       now.year,
       now.month,
       now.day + 1,
-      kNotificationHour,
-      kNotificationMinute,
+      hour,
+      minute,
     );
-    
-    _debugLog('下次排程時間: $tomorrow');
-    
+
+    _debugLog('下次排程時間: $tomorrow (時間: $hour:${minute.toString().padLeft(2, '0')})');
+
     await AndroidAlarmManager.cancel(kAlarmId);
     final success = await AndroidAlarmManager.oneShotAt(
       tomorrow,
@@ -394,7 +355,7 @@ class NotificationServiceImpl implements NotificationService {
       rescheduleOnReboot: true,
       allowWhileIdle: true,
     );
-    
+
     if (success) {
       _debugLog('✅ 下次檢查排程成功');
     } else {
@@ -665,17 +626,31 @@ Future<void> alarmCallback() async {
 
 /// 在背景排程下一次鬧鐘
 Future<void> _scheduleNextAlarm() async {
+  // 從 SharedPreferences 讀取用戶設定
+  final prefs = await SharedPreferences.getInstance();
+  final enabled = prefs.getBool('notification_enabled') ?? true;
+
+  // 如果通知被停用，不排程
+  if (!enabled) {
+    debugPrint('[AlarmCallback] 通知已停用，不排程下次檢查');
+    return;
+  }
+
+  // 讀取用戶自訂的通知時間，失敗時才使用硬編碼作為後備
+  final hour = prefs.getInt('notification_hour') ?? kNotificationHour;
+  final minute = prefs.getInt('notification_minute') ?? kNotificationMinute;
+
   final now = DateTime.now();
   final tomorrow = DateTime(
     now.year,
     now.month,
     now.day + 1,
-    kNotificationHour,
-    kNotificationMinute,
+    hour,
+    minute,
   );
-  
-  debugPrint('[AlarmCallback] 排程下次檢查: $tomorrow');
-  
+
+  debugPrint('[AlarmCallback] 排程下次檢查: $tomorrow (時間: $hour:${minute.toString().padLeft(2, '0')})');
+
   await AndroidAlarmManager.oneShotAt(
     tomorrow,
     kAlarmId,

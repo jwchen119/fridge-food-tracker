@@ -18,15 +18,6 @@ abstract class NotificationService {
   /// Returns a [Future] that completes when initialization is done.
   Future<void> initialize();
 
-  /// Schedules a daily expiry check at the configured time.
-  ///
-  /// This method sets up a scheduled notification using AlarmManager to check
-  /// all food items daily and send appropriate notifications for items
-  /// that are expiring soon or have already expired.
-  ///
-  /// Validates: Requirements 3.5
-  Future<void> scheduleExpiryCheck();
-
   /// Schedules a daily expiry check with custom settings.
   ///
   /// [hour] - The hour to trigger the notification (0-23).
